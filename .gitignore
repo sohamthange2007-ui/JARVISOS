@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Temporary files
+.tmp/
+*.tmp
+
+# Environment / secrets
+.env
+
+# FFmpeg
+ffmpeg_temp/
+ffmpeg.zip
+
+# Runtime data
+data/*.json
+memory/*.json
+jarvis_memory.json
+
+# Personal face data
+vision/faces/
+
+# Captured media / recordings
+captured_scene.jpg
+voice.wav
+speak.txt
+
+# IDE
+.vscode/
+
+# Large ML models
+yolov8n.pt
