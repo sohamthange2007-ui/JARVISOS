@@ -1,32 +1,23 @@
-import speech_recognition as sr
+from listener import listen
 
 
 def wait_for_wake_word():
-    recognizer = sr.Recognizer()
+    print("\n💤 MJ OS is sleeping...")
+    print("Say: Hey MJ")
 
-    with sr.Microphone() as source:
-        print("\n💤 Jarvis is sleeping...")
-        print("Say: Hey Jarvis")
+    while True:
+        text = listen()
 
-        recognizer.adjust_for_ambient_noise(source, duration=0.5)
+        if not text:
+            continue
 
-        while True:
-            try:
-                audio = recognizer.listen(
-                    source,
-                    timeout=None,
-                    phrase_time_limit=4
-                )
+        text = text.lower().strip()
 
-                text = recognizer.recognize_google(audio).lower()
-
-                print("Heard:", text)
-
-                if "hey jarvis" in text or "jarvis" in text:
-                    return True
-
-            except sr.UnknownValueError:
-                pass
-
-            except sr.RequestError:
-                print("Speech recognition service unavailable.")
+        # MJ wake words
+        if (
+            "hey mj" in text
+            or "hey em jay" in text
+            or "mj" in text
+        ):
+            print("🟢 MJ activated!")
+            return True

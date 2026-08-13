@@ -1,30 +1,54 @@
-import tempfile
 import os
-
-# Allow configuring a local ffmpeg binary or folder via environment variable.
-# If `FFMPEG_BIN` points to the ffmpeg executable or `FFMPEG_PATH` points to
-# the folder containing ffmpeg, prepend it to PATH so libraries (whisper)
-# can find ffmpeg without a global PATH change.
-ffmpeg_bin = os.getenv("FFMPEG_BIN") or os.getenv("FFMPEG_PATH")
-if ffmpeg_bin:
-    ffmpeg_dir = ffmpeg_bin if os.path.isdir(ffmpeg_bin) else os.path.dirname(ffmpeg_bin)
-    os.environ["PATH"] = ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
+import tempfile
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
 import whisper
 
-print("Loading Whisper model...")
-model = whisper.load_model("base")   # Change to "tiny" if you want faster performance
+
+# ==========================================================
+# SETTINGS
+# ==========================================================
 
 SAMPLE_RATE = 16000
 RECORD_SECONDS = 6
 
+# "small" = better accuracy, slower
+# "base"  = faster, less accurate
+MODEL_NAME = "small"
+
+
+# ==========================================================
+# LOAD WHISPER
+# ==========================================================
+
+print("Loading Whisper model...")
+model = whisper.load_model(MODEL_NAME)
+print("Whisper ready.")
+
+
+# ==========================================================
+# AUDIO SETTINGS
+# ==========================================================
+
+def get_audio_level(audio):
+    return float(np.sqrt(np.mean(audio ** 2)))
+
+
+# ==========================================================
+# LISTEN
+# ==========================================================
 
 def listen():
+
+    temp_file = None
+
     try:
-        print("\n🎤 Listening...")
+
+        print()
+        print("🎤 MJ LISTENING...")
+        print("Speak now...")
 
         audio = sd.rec(
             int(RECORD_SECONDS * SAMPLE_RATE),
@@ -35,26 +59,128 @@ def listen():
 
         sd.wait()
 
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
-            sf.write(temp.name, audio, SAMPLE_RATE)
+        audio = audio.flatten()
+
+        level = get_audio_level(audio)
+        peak = float(np.max(np.abs(audio)))
+
+        print(f"🔊 Audio level: {level:.5f}")
+        print(f"📈 Peak level: {peak:.5f}")
+
+        # --------------------------------------------------
+        # Ignore extremely quiet recordings
+        # --------------------------------------------------
+
+        if level < 0.002:
+
+            print("⚠️ No clear speech detected.")
+
+            return ""
+
+
+        # --------------------------------------------------
+        # Remove DC offset
+        # --------------------------------------------------
+
+        audio = audio - np.mean(audio)
+
+
+        # --------------------------------------------------
+        # Normalize audio
+        # --------------------------------------------------
+
+        max_value = np.max(np.abs(audio))
+
+        if max_value > 0:
+
+            audio = audio / max_value
+
+
+        # --------------------------------------------------
+        # Save temporary WAV
+        # --------------------------------------------------
+
+        with tempfile.NamedTemporaryFile(
+            suffix=".wav",
+            delete=False
+        ) as temp:
+
             temp_file = temp.name
+
+            sf.write(
+                temp_file,
+                audio,
+                SAMPLE_RATE
+            )
+
 
         print("🧠 Transcribing...")
 
+
+        # --------------------------------------------------
+        # WHISPER
+        # --------------------------------------------------
+
         result = model.transcribe(
             temp_file,
+
             language="en",
-            fp16=False
+
+            fp16=False,
+
+            temperature=0,
+
+            condition_on_previous_text=False,
+
+            no_speech_threshold=0.6,
+
+            logprob_threshold=-1.0,
+
+            compression_ratio_threshold=2.4
         )
 
-        os.remove(temp_file)
 
-        text = result["text"].strip()
+        text = result.get(
+            "text",
+            ""
+        ).strip()
 
-        print("✅ You said:", text)
+
+        # --------------------------------------------------
+        # CLEAN RESULT
+        # --------------------------------------------------
+
+        if not text:
+
+            print("⚠️ No words detected.")
+
+            return ""
+
+
+        print(
+            "✅ You said:",
+            text
+        )
 
         return text
 
+
     except Exception as e:
-        print("❌ Whisper Error:", e)
+
+        print(
+            "❌ Listener error:",
+            e
+        )
+
         return ""
+
+
+    finally:
+
+        if temp_file and os.path.exists(temp_file):
+
+            try:
+                os.remove(temp_file)
+
+            except Exception:
+                pass
